@@ -1,0 +1,215 @@
+name: Deploy
+
+# Собирает Docker-образ и отправляет его в sky-deploy.
+# Шлюз создаёт приложение в Coolify, при postgres=true — PostgreSQL,
+# выдаёт домен и прокидывает DATABASE_URL в контейнер.
+#
+# Секрет репозитория: DEPLOY_KEY (ключ шлюза).
+# Переменная репозитория (опционально): DEPLOY_SERVER.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      server:
+        description: URL шлюза
+        type: string
+        default: ""
+      name:
+        description: Имя приложения (по умолчанию — имя репозитория)
+        type: string
+        default: ""
+      domain:
+        description: Метка домена (по умолчанию — slug имени)
+        type: string
+        default: ""
+      port:
+        description: Порт приложения в контейнере
+        type: string
+        default: "8080"
+      postgres:
+        description: Создать PostgreSQL и передать DATABASE_URL
+        type: boolean
+        default: false
+      runner:
+        description: 'JSON-массив раннеров, например ["self-hosted","linux"]'
+        type: string
+        default: '["ubuntu-latest"]'
+      context:
+        description: Docker build context
+        type: string
+        default: "."
+      dockerfile:
+        description: Путь к Dockerfile
+        type: string
+        default: "Dockerfile"
+  workflow_call:
+    inputs:
+      server:
+        type: string
+        default: ""
+      name:
+        type: string
+        default: ""
+      domain:
+        type: string
+        default: ""
+      port:
+        type: string
+        default: "8080"
+      postgres:
+        type: boolean
+        default: false
+      runner:
+        type: string
+        default: '["ubuntu-latest"]'
+      context:
+        type: string
+        default: "."
+      dockerfile:
+        type: string
+        default: "Dockerfile"
+    secrets:
+      DEPLOY_KEY:
+        required: true
+
+concurrency:
+  group: deploy-${{ inputs.name || github.event.repository.name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ${{ fromJSON(inputs.runner || '["ubuntu-latest"]') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check deploy configuration
+        id: config
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          if [ -z "${DEPLOY_KEY}" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+              echo "::warning::DEPLOY_KEY не задан — деплой пропущен."
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "::error::Не задан секрет DEPLOY_KEY"
+              exit 1
+            fi
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.enabled == 'true'
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.config.outputs.enabled == 'true'
+
+      - name: Build image
+        if: steps.config.outputs.enabled == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context || '.' }}
+          file: ${{ inputs.dockerfile || 'Dockerfile' }}
+          push: false
+          load: true
+          tags: deploy-app:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Upload and deploy
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_SERVER: ${{ inputs.server || vars.DEPLOY_SERVER || 'https://deploy.sky-public.ru' }}
+          GH_REPO_FULL: ${{ github.repository }}
+          GH_SHA: ${{ github.sha }}
+          IN_NAME: ${{ inputs.name }}
+          IN_DOMAIN: ${{ inputs.domain }}
+          IN_PORT: ${{ inputs.port }}
+          IN_POSTGRES: ${{ inputs.postgres }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${DEPLOY_KEY}" ]; then
+            echo "::error::Не задан секрет DEPLOY_KEY"
+            exit 1
+          fi
+
+          port="${IN_PORT:-8080}"
+          postgres="${IN_POSTGRES:-false}"
+          if ! [[ "$port" =~ ^[0-9]+$ ]]; then
+            echo "::error::port должен быть числом: $port"
+            exit 1
+          fi
+
+          spec=$(jq -cn \
+            --arg sha "$GH_SHA" \
+            --arg repo "$GH_REPO_FULL" \
+            --arg name "$IN_NAME" \
+            --arg domain "$IN_DOMAIN" \
+            --argjson port "$port" \
+            --argjson postgres "$postgres" \
+            '{sha:$sha, repo:$repo, name:$name, domain:$domain, port:$port, postgres:$postgres}')
+
+          out="$RUNNER_TEMP/deploy.ndjson"
+
+          set +e
+          docker save "deploy-app:$GH_SHA" | gzip -1 | curl -sS -N --fail-with-body \
+            --request POST "$DEPLOY_SERVER/v1/deploy" \
+            -H "Authorization: Bearer $DEPLOY_KEY" \
+            -H "X-Deploy-Spec: $spec" \
+            -H "Content-Type: application/gzip" \
+            --data-binary @- | tee "$out"
+          status=$?
+          set -e
+
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Запрос деплоя не дошёл до шлюза (код $status)"
+            tail -n 40 "$out" || true
+            exit 1
+          fi
+
+          result=$(grep '"event":"result"' "$out" | tail -n 1 || true)
+          if [ -z "$result" ]; then
+            echo "::error::Шлюз не вернул result"
+            tail -n 40 "$out" || true
+            exit 1
+          fi
+
+          echo "$result" | jq -r '.logs // empty'
+
+          if ! echo "$result" | jq -e '.status == "ok"' >/dev/null; then
+            echo "::error::Деплой не удался: $(echo "$result" | jq -r '.message // .status // "unknown"')"
+            exit 1
+          fi
+
+          url=$(echo "$result" | jq -r '.url')
+          echo "::notice::Deployed to $url"
+
+          health=""
+          for attempt in $(seq 1 30); do
+            if health=$(curl -fsS --max-time 5 "$url/healthz"); then
+              break
+            fi
+            health=""
+            sleep 2
+          done
+
+          if [ -z "$health" ]; then
+            echo "::error::Health check не прошёл: $url/healthz"
+            exit 1
+          fi
+
+          echo "$health" | jq .
+
+          if [ "$postgres" = "true" ]; then
+            echo "$health" | jq -e '.database.status == "connected"' >/dev/null || {
+              echo "::error::PostgreSQL не подключилась"
+              exit 1
+            }
+          fi

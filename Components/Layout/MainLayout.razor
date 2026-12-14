@@ -1,0 +1,12 @@
+@inherits LayoutComponentBase
+
+<div class="page">
+    <nav class="nav">
+        <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Главная</NavLink>
+        <NavLink class="nav-link" href="counter">Счётчик</NavLink>
+        <a class="nav-link" href="/healthz" target="_blank">healthz</a>
+    </nav>
+    <main class="content">
+        @Body
+    </main>
+</div>

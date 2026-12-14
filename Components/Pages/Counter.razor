@@ -1,0 +1,18 @@
+@page "/counter"
+@rendermode InteractiveServer
+
+<PageTitle>Счётчик</PageTitle>
+<h1>Счётчик</h1>
+<p>Интерактивный Blazor Server-компонент: клики идут на сервер по SignalR-каналу.</p>
+<button @onclick="Increment">+1</button>
+<p>Значение: <strong>@currentCount</strong></p>
+
+@code
+{
+    private int currentCount;
+
+    private void Increment()
+    {
+        currentCount++;
+    }
+}
