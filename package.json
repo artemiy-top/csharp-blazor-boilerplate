@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "dev:server": "dotnet run",
+    "db:up": "bun scripts/dev-db.ts"
+  }
+}

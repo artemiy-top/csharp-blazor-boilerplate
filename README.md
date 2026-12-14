@@ -4,7 +4,15 @@
 
 ## Быстрый старт
 
-Через .NET SDK 10:
+Через Bun-скрипты (поднимут PostgreSQL в Docker и запустят приложение):
+
+```bash
+bun run dev          # Postgres в Docker (порт 5435) + dotnet run
+```
+
+Нужны: Docker запущенным, .NET SDK 10 и Bun (для dev-скриптов). `DATABASE_URL` на `dotnet run` прокидывается скриптом автоматически.
+
+Через .NET SDK 10 без скриптов:
 
 ```bash
 dotnet run
@@ -18,6 +26,14 @@ docker build -t blazor-bp .
 docker run --rm -p 8080:8080 blazor-bp
 # http://localhost:8080
 ```
+
+## Локальная БД
+
+```bash
+bun run db:up        # поднять/дождаться PostgreSQL из docker-compose.yml (порт 5435)
+```
+
+Подключение: `postgres://app:app@localhost:5435/app`. Приложение схему не создаёт — `/healthz` только показывает статус подключения.
 
 ## Health
 
@@ -50,6 +66,10 @@ Components/
   Pages/Home.razor          страница на сервере
   Pages/Counter.razor       интерактивный компонент
 Endpoints/HealthEndpoints.cs
+scripts/dev.ts              Postgres в Docker + dotnet run
+scripts/dev-db.ts           поднять/дождаться Postgres
+docker-compose.yml          локальный PostgreSQL (порт 5435)
+package.json                dev-скрипты (запускаются через Bun)
 Dockerfile                  production-образ
 .github/workflows/          deploy.yml
 ```
@@ -57,4 +77,5 @@ Dockerfile                  production-образ
 ## Требования
 
 - Для локального запуска: .NET SDK 10
+- Для dev-скриптов: Bun и запущенный Docker
 - Для деплоя: секрет `DEPLOY_KEY`; Docker не нужен локально — сборка идёт на раннере Actions
