@@ -192,7 +192,7 @@ jobs:
           echo "::notice::Deployed to $url"
 
           health=""
-          for attempt in $(seq 1 30); do
+          for attempt in $(seq 1 90); do
             if health=$(curl -fsS --max-time 5 "$url/healthz"); then
               break
             fi
