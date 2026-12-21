@@ -9,6 +9,11 @@
 
   <ItemGroup>
     <PackageReference Include="Npgsql" Version="11.0.0" />
+    <PackageReference Include="Dapper" Version="2.1.66" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="db\**\*.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using CsharpBlazorBoilerplate.Data;
 using Npgsql;
 
 namespace CsharpBlazorBoilerplate.Endpoints;
@@ -32,7 +33,7 @@ public static class HealthEndpoints
         using var timeout = new CancellationTokenSource(DatabaseTimeout);
         try
         {
-            await using var connection = new NpgsqlConnection(ToConnectionString(connectionString));
+            await using var connection = new NpgsqlConnection(DatabaseUrl.ToConnectionString(connectionString));
             await connection.OpenAsync(timeout.Token);
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT version()";
@@ -49,35 +50,5 @@ public static class HealthEndpoints
         {
             return new { status = "error", message = exception.Message };
         }
-    }
-
-    private static string ToConnectionString(string databaseUrl)
-    {
-        if (!databaseUrl.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
-            && !databaseUrl.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
-        {
-            return databaseUrl;
-        }
-
-        var uri = new Uri(databaseUrl);
-        var userInfo = uri.UserInfo.Split(':');
-        var builder = new NpgsqlConnectionStringBuilder
-        {
-            Host = uri.Host,
-            Port = uri.Port > 0 ? uri.Port : 5432,
-            Database = uri.AbsolutePath.TrimStart('/'),
-        };
-
-        if (userInfo.Length > 0 && userInfo[0].Length > 0)
-        {
-            builder.Username = userInfo[0];
-        }
-
-        if (userInfo.Length > 1)
-        {
-            builder.Password = userInfo[1];
-        }
-
-        return builder.ConnectionString;
     }
 }
