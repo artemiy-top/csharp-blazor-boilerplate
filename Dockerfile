@@ -7,7 +7,7 @@ COPY CsharpBlazorBoilerplate.csproj ./
 RUN dotnet restore
 
 COPY . .
-RUN dotnet publish CsharpBlazorBoilerplate.csproj -c Release -o /app/publish --no-restore
+RUN dotnet publish CsharpBlazorBoilerplate.csproj -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
