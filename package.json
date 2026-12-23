@@ -3,6 +3,9 @@
   "scripts": {
     "dev": "bun scripts/dev.ts",
     "dev:server": "dotnet run",
-    "db:up": "bun scripts/dev-db.ts"
+    "db:up": "bun scripts/dev-db.ts",
+    "db:migrate": "bun scripts/migrate.ts",
+    "db:diff": "bun scripts/db-diff.ts",
+    "db:dump": "bun scripts/db-dump.ts"
   }
 }

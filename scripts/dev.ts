@@ -19,7 +19,7 @@ function hasDotnet(): boolean {
 }
 
 if (!hasDotnet()) {
-	fail('dotnet SDK не найден. Установи .NET SDK 10 или запусти приложение через Docker.');
+	fail('dotnet SDK не найден. Установи .NET SDK 11 или запусти приложение через Docker.');
 }
 
 await startDatabase();

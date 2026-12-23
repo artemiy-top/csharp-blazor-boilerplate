@@ -33,7 +33,18 @@ docker run --rm -p 8080:8080 blazor-bp
 bun run db:up        # поднять/дождаться PostgreSQL из docker-compose.yml (порт 5435)
 ```
 
-Подключение по умолчанию — `Host=localhost;Port=5435;Database=app;Username=app;Password=app`.
+Подключение по умолчанию (`appsettings.Development.json`) — `Host=localhost;Port=7777;Database=postgres;Username=postgres;Password=12345`. Скрипты `bun run dev` и `bun run db:up` поднимают PostgreSQL из `docker-compose.yml` (порт 5435, `app/app`) и прокидывают `DATABASE_URL=postgres://app:app@localhost:5435/app` — он имеет приоритет над `appsettings`.
+
+## Скрипты БД
+
+```bash
+bun run db:migrate                # применить новые миграции из db/migrations
+bun run db:diff -- --dry-run      # показать разницу между БД и миграциями
+bun run db:diff -- --name fix_notes  # создать миграцию с этой разницей
+bun run db:dump                   # дамп DDL-схемы public в db/dump.sql
+```
+
+Скрипты берут строку подключения из `DATABASE_URL`; если переменная не задана, используется `postgres://postgres:12345@localhost:7777/postgres` — как в `appsettings.Development.json`. `db:dump` не переносит данные и исключает `schema_migrations`, поддерживает `--output <путь>` и `--stdout`.
 
 ## Конфигурация подключения к БД
 
